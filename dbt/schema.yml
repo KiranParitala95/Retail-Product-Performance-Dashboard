@@ -1,0 +1,95 @@
+# dbt/schema.yml
+#
+# Column descriptions and dbt tests for all models.
+# dbt tests run automatically after every dbt build — catches issues early.
+
+version: 2
+
+sources:
+  - name: retail_db
+    database: RETAIL_DB
+    schema: PUBLIC
+    tables:
+      - name: ORDERS_CLEAN
+        description: "Silver layer orders table written by the Spark transformation pipeline"
+        columns:
+          - name: order_id
+            description: "Unique order identifier"
+            tests:
+              - not_null
+              - unique
+          - name: product_id
+            description: "Foreign key to product catalog"
+            tests:
+              - not_null
+          - name: total_revenue
+            description: "quantity * unit_price — pre-computed in Spark"
+            tests:
+              - not_null
+
+models:
+  - name: stg_orders
+    description: >
+      Staging model for orders. Cleans column names, casts types,
+      adds order_tier classification and orphaned order flag.
+      This is the base model for all downstream marts.
+    columns:
+      - name: order_id
+        description: "Unique order identifier"
+        tests:
+          - not_null
+          - unique
+      - name: product_id
+        description: "Product SKU"
+        tests:
+          - not_null
+      - name: quantity
+        description: "Units ordered — always > 0"
+        tests:
+          - not_null
+      - name: unit_price
+        description: "Price per unit at time of order"
+        tests:
+          - not_null
+      - name: total_revenue
+        description: "quantity * unit_price"
+        tests:
+          - not_null
+      - name: order_tier
+        description: "high_value / mid_value / low_value based on revenue"
+        tests:
+          - accepted_values:
+              values: ['high_value', 'mid_value', 'low_value']
+      - name: is_orphaned_order
+        description: "True if order has no matching product in the catalog"
+        tests:
+          - not_null
+
+  - name: revenue_kpis
+    description: >
+      Core revenue KPI mart consumed by Power BI dashboard.
+      Aggregated monthly by product with MoM growth and revenue rank.
+      Clustered by order_month and category for query performance.
+    columns:
+      - name: product_id
+        description: "Product SKU"
+        tests:
+          - not_null
+      - name: order_month
+        description: "First day of the month for this aggregation"
+        tests:
+          - not_null
+      - name: total_revenue
+        description: "Sum of revenue for this product in this month"
+        tests:
+          - not_null
+      - name: revenue_rank
+        description: "Revenue rank within the month (1 = highest revenue)"
+        tests:
+          - not_null
+      - name: mom_growth_pct
+        description: "Month-over-month revenue growth % vs prior month. Null for first month."
+      - name: is_top_10_product
+        description: "True if this product ranked in top 10 by revenue for this month"
+        tests:
+          - not_null
